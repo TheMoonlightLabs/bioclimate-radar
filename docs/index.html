@@ -1,0 +1,109 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>BioClimate Radar — Open-Science Breakthrough Synthesizer</title>
+  <style>
+    :root { --bg: #0b1215; --card: #132026; --accent: #34d399; --text: #e2e8f0; --muted: #94a3b8; --border: #1e333c; }
+    * { box-sizing: border-box; }
+    body { margin: 0; font-family: system-ui, -apple-system, sans-serif; background: var(--bg); color: var(--text); line-height: 1.5; }
+    header { padding: 2rem 1.5rem 1rem; max-width: 960px; margin: 0 auto; border-bottom: 1px solid var(--border); }
+    h1 { margin: 0 0 0.25rem; font-size: 1.8rem; color: var(--accent); }
+    p.sub { margin: 0; color: var(--muted); font-size: 0.95rem; }
+    main { max-width: 960px; margin: 1.5rem auto; padding: 0 1.5rem 3rem; }
+    .controls { display: flex; flex-wrap: wrap; gap: 0.75rem; align-items: center; margin-bottom: 1.5rem; }
+    select, button { background: var(--card); color: var(--text); border: 1px solid var(--border); padding: 0.55rem 0.9rem; border-radius: 6px; font-size: 0.95rem; cursor: pointer; }
+    button.primary { background: var(--accent); color: #052e16; font-weight: 600; border: none; }
+    .status { color: var(--muted); font-size: 0.9rem; margin-bottom: 1rem; }
+    .grid { display: grid; gap: 1rem; }
+    .card { background: var(--card); border: 1px solid var(--border); border-radius: 8px; padding: 1rem 1.25rem; }
+    .card h3 { margin: 0 0 0.4rem; font-size: 1.05rem; }
+    .card h3 a { color: var(--text); text-decoration: none; }
+    .card h3 a:hover { color: var(--accent); }
+    .meta { font-size: 0.85rem; color: var(--muted); display: flex; flex-wrap: wrap; gap: 0.75rem; margin-bottom: 0.5rem; }
+    .badge { background: #1e333c; color: var(--accent); padding: 0.1rem 0.5rem; border-radius: 4px; font-size: 0.78rem; text-transform: uppercase; }
+    pre.bib { background: #070d10; border: 1px solid var(--border); padding: 1rem; border-radius: 6px; overflow-x: auto; font-size: 0.82rem; display: none; }
+  </style>
+</head>
+<body>
+  <header>
+    <h1>BioClimate Radar</h1>
+    <p class="sub">Live cross-source synthesis of overlooked biotech × climate-tech literature from EuropePMC, OpenAlex &amp; arXiv.</p>
+  </header>
+  <main>
+    <div class="controls">
+      <select id="topic">
+        <option value="carbon_fixation">Carbon Fixation (Synthetic Biology)</option>
+        <option value="plastic_biodegradation">Plastic Biodegradation (PETases)</option>
+        <option value="nitrogen_fixation">Biological Nitrogen Fixation</option>
+        <option value="methanotrophs">Engineered Methanotrophs (CH4)</option>
+        <option value="biomineralization">Microbial Biomineralization</option>
+      </select>
+      <select id="limit">
+        <option value="5">5 per source</option>
+        <option value="8">8 per source</option>
+        <option value="10">10 per source</option>
+      </select>
+      <button class="primary" id="loadBtn">Fetch Live Literature</button>
+      <button id="bibBtn">Toggle BibTeX</button>
+    </div>
+    <div id="status" class="status">Select a track and click Fetch Live Literature.</div>
+    <pre id="bibtex" class="bib"></pre>
+    <div id="results" class="grid"></div>
+  </main>
+  <script>
+    const API = "https://an-priya-bioclimate-api.moonlightlabs.workers.dev";
+    const statusEl = document.getElementById("status");
+    const resultsEl = document.getElementById("results");
+    const bibEl = document.getElementById("bibtex");
+
+    async function loadData() {
+      const topic = document.getElementById("topic").value;
+      const limit = document.getElementById("limit").value;
+      statusEl.textContent = "Querying live EuropePMC, OpenAlex, and arXiv...";
+      resultsEl.innerHTML = "";
+      bibEl.style.display = "none";
+      try {
+        const res = await fetch(`${API}/api/radar?topic=${encodeURIComponent(topic)}&limit=${limit}`);
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        const data = await res.json();
+        const items = data.results || data.papers || [];
+        statusEl.textContent = `Loaded ${items.length} verified records for "${topic}" (sources: EuropePMC, OpenAlex, arXiv).`;
+        resultsEl.innerHTML = items.map(p => `
+          <article class="card">
+            <div class="meta">
+              <span class="badge">${p.source || "literature"}</span>
+              <span>Year: ${p.year || "n.d."}</span>
+              ${p.citations != null ? `<span>Citations: ${p.citations}</span>` : ""}
+              ${p.doi ? `<span>DOI: ${p.doi}</span>` : ""}
+            </div>
+            <h3><a href="${p.url || '#'}" target="_blank" rel="noopener">${p.title || "Untitled"}</a></h3>
+            ${p.authors ? `<div class="meta">${Array.isArray(p.authors) ? p.authors.slice(0, 4).join(", ") : p.authors}</div>` : ""}
+          </article>
+        `).join("");
+      } catch (err) {
+        statusEl.textContent = `Error fetching live data: ${err.message}`;
+      }
+    }
+
+    async function toggleBibtex() {
+      if (bibEl.style.display === "block") { bibEl.style.display = "none"; return; }
+      const topic = document.getElementById("topic").value;
+      const limit = document.getElementById("limit").value;
+      bibEl.textContent = "Loading BibTeX...";
+      bibEl.style.display = "block";
+      try {
+        const res = await fetch(`${API}/api/radar?topic=${encodeURIComponent(topic)}&limit=${limit}&format=bibtex`);
+        bibEl.textContent = await res.text();
+      } catch (err) {
+        bibEl.textContent = `Error: ${err.message}`;
+      }
+    }
+
+    document.getElementById("loadBtn").addEventListener("click", loadData);
+    document.getElementById("bibBtn").addEventListener("click", toggleBibtex);
+    loadData();
+  </script>
+</body>
+</html>
